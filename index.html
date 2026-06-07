@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>英打冒險王 Typing Adventure</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #222;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            color: #fff;
+            overflow: hidden;
+        }
+        /* 遊戲主舞台 */
+        #game-container {
+            width: 1000px;
+            height: 600px;
+            background-image: url('背景.png');
+            background-size: cover;
+            background-position: center;
+            position: relative;
+            overflow: hidden;
+            border: 4px solid #444;
+            border-radius: 8px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+        
+        /* 💥 失敗時的畫面強烈震動效果 */
+        .shake-animation {
+            animation: screen-shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
+        }
+        @keyframes screen-shake {
+            10%, 90% { transform: translate3d(-4px, 2px, 0); }
+            20%, 80% { transform: translate3d(6px, -4px, 0); }
+            30%, 50%, 70% { transform: translate3d(-8px, 6px, 0); }
+            40%, 60% { transform: translate3d(8px, -6px, 0); }
+        }
+
+        /* 🩸 失敗時的全畫面紅色血光閃爍效果 */
+        #damage-flash {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255, 0, 0, 0.5);
+            z-index: 9;
+            opacity: 0;
+            pointer-events: none;
+        }
+        .flash-animation {
+            animation: screen-flash 0.6s ease-out forwards;
+        }
+        @keyframes screen-flash {
+            0% { opacity: 0; }
+            20% { opacity: 1; }
+            40% { opacity: 0.3; }
+            60% { opacity: 0.8; }
+            100% { opacity: 0; }
+        }
+
+        /* 玩家角色 */
+        #player {
+            width: 150px;
+            height: 150px;
+            background-image: url('玩家.png');
+            background-size: contain;
+            background-repeat: no-repeat;
+            background-position: bottom center;
+            position: absolute;
+            left: 100px;
+            bottom: 130px; 
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+            z-index: 3; /* 玩家在第 3 層 */
+            transition: width 0.15s, height 0.15s;
+        }
+        
+        /* 衝擊波特效 */
+        #slash-effect {
+            width: 120px;
+            height: 120px;
+            background-image: url('衝擊波.png');
+            background-size: contain;
+            background-repeat: no-repeat;
+            background-position: center;
+            position: absolute;
+            bottom: 145px;
+            left: 220px;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+            z-index: 5; /* 衝擊波移至最前線 */
+            display: none;
+        }
+        
+        /* 衝擊波飛行動畫 */
+        .slash-fly-animation {
+            display: block !important;
+            animation: projectile-fly 0.45s linear forwards;
+        }
+        
+        @keyframes projectile-fly {
+            0% { left: 220px; opacity: 0.2; transform: scale(0.6); }
+            15% { opacity: 1; transform: scale(1.1); }
+            90% { opacity: 1; transform: scale(1); }
+            100% { left: 620px; opacity: 0; transform: scale(0.8); }
+        }
+
+        /* 怪獸角色 */
+        #monster {
+            width: 260px; 
+            height: 260px; 
+            background-image: url('怪獸.png');
+            background-size: contain;
+            background-repeat: no-repeat;
+            background-position: bottom center;
+            position: absolute;
+            right: 80px;
+            bottom: 130px; 
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+            transition: right 0.02s linear, width 0.2s ease-out, height 0.2s ease-out, bottom 0.2s ease-out;
+            z-index: 4; /* 👑 調整為 4，高於玩家的 3，讓怪獸圖層在玩家前面 */
+            transform-origin: bottom center; 
+        }
+        
+        /* 1~4關：往後被擊退彈跳動畫效果 */
+        .monster-bounce-animation {
+            animation: monster-bounce 0.6s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+        }
+        @keyframes monster-bounce {
+            0% { transform: translate(0, 0) scale(1); }
+            30% { transform: translate(40px, -60px) scale(0.95) rotate(5deg); }
+            70% { transform: translate(70px, 5px) scale(1.05, 0.9) rotate(-2deg); }
+            100% { transform: translate(80px, 0) scale(1) rotate(0deg); }
+        }
+
+        /* 第5關專用：最終倒地與強烈震動 */
+        .monster-fall-animation {
+            animation: monster-fall-shake 1.2s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+        }
+        @keyframes monster-fall-shake {
+            0% { transform: translateY(0) scale(1); }
+            20% { transform: translateY(65px) scaleY(0.7) scaleX(1.15); }
+            35% { transform: translateY(10px) scaleY(1.1) scaleX(0.95); }
+            50% { transform: translateY(55px) scaleY(0.85) scaleX(1.05); }
+            65% { transform: translateY(30px) scaleY(1.03) scaleX(0.98); }
+            78% { transform: translateY(48px) scaleY(0.95) scaleX(1.02); }
+            90% { transform: translateY(42px) scaleY(1.01) scaleX(1); }
+            100% { transform: translateY(45px) scale(1); opacity: 0.95; }
+        }
+
+        /* 血條容器 */
+        .hp-container {
+            position: absolute;
+            width: 150px;
+            height: 12px;
+            background-color: #444;
+            border: 2px solid #000;
+            border-radius: 6px;
+            z-index: 6;
+            transition: right 0.02s linear;
+        }
+        .hp-bar {
+            width: 100%;
+            height: 100%;
+            border-radius: 4px;
+            transition: width 0.1s ease-out;
+        }
+        #monster-hp-container { right: 135px; bottom: 405px; } 
+        #monster-hp { background-color: #ff3333; } 
+
+        /* 句子顯示框 */
+        #sentence-bubble {
+            position: absolute;
+            left: 100px;
+            bottom: 300px; 
+            background: rgba(0, 0, 0, 0.85);
+            padding: 12px 20px;
+            border-radius: 10px;
+            border: 2px solid #ffcc00;
+            font-size: 22px; 
+            font-weight: bold;
+            letter-spacing: 1px;
+            white-space: nowrap;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+            text-align: center;
+            z-index: 6;
+        }
+        .char-correct { color: #00ffcc; }
+        .char-current { color: #ffcc00; text-decoration: underline; background: rgba(255,204,0,0.2); }
+        .char-wrong { color: #ff3333; background: rgba(255,51,51,0.2); }
+
+        /* 通關面板 */
+        #stage-clear-banner {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.95);
+            border: 3px solid #00ffcc;
+            padding: 35px 60px;
+            border-radius: 15px;
+            text-align: center;
+            z-index: 20; 
+            box-shadow: 0 0 40px rgba(0, 255, 204, 0.5);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 15px;
+        }
+        #stage-clear-banner h2 { margin: 0; color: #00ffcc; font-size: 38px; text-shadow: 0 0 10px rgba(0,255,204,0.5); }
+        #stage-clear-banner p { margin: 0; color: #ffcc00; font-size: 22px; font-weight: bold; }
+        
+        .btn-next-stage {
+            margin-top: 10px; padding: 10px 35px; font-size: 20px; font-weight: bold;
+            background: #00ffcc; color: #222; border: none; border-radius: 20px; cursor: pointer;
+            box-shadow: 0 4px 12px rgba(0, 255, 204, 0.4); transition: transform 0.1s, background 0.2s;
+        }
+        .btn-next-stage:hover { background: #66ffeb; transform: scale(1.05); }
+        .btn-next-stage:active { transform: scale(0.95); }
+
+        #hidden-input { position: absolute; opacity: 0; left: -9999px; }
+
+        #hud {
+            position: absolute; top: 20px; left: 20px; right: 20px;
+            display: flex; justify-content: space-between; align-items: center; z-index: 8;
+        }
+        .hud-status-box {
+            display: flex; gap: 15px; font-size: 18px; font-weight: bold;
+            background: rgba(0,0,0,0.6); padding: 10px 20px; border-radius: 20px;
+        }
+
+        #settings-btn {
+            background: rgba(0, 0, 0, 0.6); border: 2px solid #ffcc00; color: #ffcc00;
+            padding: 8px 16px; font-size: 16px; font-weight: bold; border-radius: 20px;
+            cursor: pointer; transition: background 0.2s, transform 0.1s;
+        }
+        #settings-btn:hover { background: #ffcc00; color: #222; transform: scale(1.05); }
+
+        .overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.9); display: flex; flex-direction: column;
+            justify-content: center; align-items: center; z-index: 10; padding: 40px;
+        }
+        .overlay h1 { font-size: 48px; color: #ffcc00; margin-top: 0; margin-bottom: 15px; text-shadow: 2px 2px 4px #000; text-align: center; }
+        #instruction-screen h1 { font-size: 32px; margin-bottom: 10px; }
+        .overlay h2 { font-size: 24px; color: #ffcc00; margin-top: 15px; margin-bottom: 8px; text-shadow: 2px 2px 4px #000; text-align: center; }
+        .overlay p { font-size: 16px; margin-bottom: 15px; color: #ddd; text-align: center; line-height: 1.6; max-width: 750px; }
+        
+        .rule-list { font-size: 15px; color: #ddd; line-height: 1.6; text-align: left; max-width: 650px; margin: 0 auto 25px auto; padding-left: 20px; }
+        .rule-list li { margin-bottom: 8px; }
+
+        .settings-panel {
+            background: rgba(34, 34, 34, 0.95); border: 3px solid #ffcc00;
+            padding: 30px; border-radius: 15px; text-align: center;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5); min-width: 350px;
+        }
+        .settings-row { margin: 20px 0; display: flex; justify-content: space-between; align-items: center; font-size: 18px; }
+        .settings-select { padding: 5px 10px; font-size: 16px; background: #444; color: #fff; border: 1px solid #ffcc00; border-radius: 5px; cursor: pointer; }
+
+        .settings-btn-uniform {
+            width: 100%; height: 48px; font-size: 18px; font-weight: bold; border: none;
+            border-radius: 15px; cursor: pointer; display: flex; justify-content: center;
+            align-items: center; transition: transform 0.1s, background 0.2s, box-shadow 0.2s;
+        }
+        .settings-btn-uniform:hover { transform: scale(1.03); }
+        .settings-btn-uniform:active { transform: scale(0.97); }
+
+        .stats-box {
+            background: rgba(255, 255, 255, 0.1); padding: 15px 30px; border-radius: 10px;
+            margin-bottom: 25px; font-size: 18px; color: #fff; border: 1px solid rgba(255,255,255,0.2); text-align: left; min-width: 340px;
+        }
+        .stats-box b { color: #ffcc00; }
+        .btn {
+            padding: 12px 45px; font-size: 22px; font-weight: bold; background: #ffcc00;
+            color: #222; border: none; border-radius: 25px; cursor: pointer;
+            box-shadow: 0 5px 15px rgba(255,204,0,0.4); transition: transform 0.1s, background 0.2s;
+        }
+        .btn:hover { background: #ffe066; transform: scale(1.05); }
+        .btn:active { transform: scale(0.95); }
+        
+        .btn-secondary { background: #555; color: #fff; }
+        .btn-secondary:hover { background: #666; }
+        .btn-danger { background: #ff3333; color: #fff; box-shadow: 0 5px 15px rgba(255,51,51,0.3); }
+        .btn-danger:hover { background: #ff5555; }
+        
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div id="damage-flash"></div>
+
+        <div id="hud">
+            <button id="settings-btn" onclick="openSettings()">⚙️設定</button>
+            <div class="hud-status-box">
+                <div id="score-display">關卡: 1 / 5</div>
+                <div id="accuracy-display">正確率: 100%</div>
+            </div>
+        </div>
+
+        <div id="player"></div>
+        <div id="slash-effect"></div>
+
+        <div id="sentence-bubble">點擊下方按鈕開始遊戲</div>
+
+        <div id="monster"></div>
+        <div id="monster-hp-container" class="hp-container">
+            <div id="monster-hp" class="hp-bar"></div>
+        </div>
+
+        <div id="stage-clear-banner" class="hidden">
+            <h2 id="clear-title">第 1 關 通關成功！</h2>
+            <p id="next-stage-title">下一關：第 2 關</p>
+            <button id="next-stage-btn" class="btn-next-stage" onclick="proceedToNextStage()">下一關 ➔</button>
+        </div>
+
+        <input type="text" id="hidden-input" autocomplete="off" autofocus>
+
+        <div id="start-screen" class="overlay">
+            <h1>英打冒險王</h1>
+            <p>挑戰世界經典名言佳句，打敗怪獸、拯救王國吧！</p>
+            <button class="btn" onclick="showInstructions(false)">開始冒險</button>
+        </div>
+
+        <div id="instruction-screen" class="overlay hidden">
+            <h1>📜 遊戲說明</h1>
+            <p>遙遠的王國正遭受神祕邪惡怪獸的襲擊，家園陷入危險！身為傳說中的英雄，若能打出正確且完整的英文句子，即可揮刀攻擊，擊退步步逼近的怪獸。讓我們一起打敗怪獸、拯救王國吧！</p>
+            <h2>⚔️ 遊戲規則</h2>
+            <ul class="rule-list">
+                <li><b>打對/錯英文字：</b>打對一個英文字母，便可以擊退怪獸並讓其受到短暫減速。反之，則怪獸會前進一大步。</li>
+                <li><b>打對英文句子：</b>打對一整句英文句子，怪獸會受到大量傷害並退回原點！</li>
+                <li><b>最終終結一擊：</b>當每一關怪獸的血條歸零時，玩家便可以揮刀攻擊，射出衝擊波，大幅削弱怪獸！</li>
+                <li><b>失敗與通關條件：</b>千萬別讓怪獸碰到你，一碰到便算失敗。成功撐過5關即可拯救王國！</li>
+            </ul>
+            <button id="instruction-action-btn" class="btn" onclick="handleInstructionBack()">出發拯救王國！</button>
+        </div>
+
+        <div id="settings-screen" class="overlay hidden">
+            <div class="settings-panel">
+                <h2>遊戲設定</h2>
+                <hr style="border-color:#ffcc00; margin-bottom:20px;">
+                <div class="settings-row">
+                    <label>英文句子大小：</label>
+                    <select id="font-size-select" class="settings-select" onchange="changeFontSize(this.value)">
+                        <option value="22px" selected>標準 (22px)</option>
+                        <option value="28px">放大 (28px)</option>
+                        <option value="36px">特大 (36px)</option>
+                    </select>
+                </div>
+                <div style="display:flex; flex-direction:column; gap:12px; margin-top:20px;">
+                    <button class="settings-btn-uniform" style="background:#ffcc00; color:#222;" onclick="viewInstructionsFromSettings()">📜 遊戲說明</button>
+                    <button class="settings-btn-uniform btn-danger" onclick="triggerRestart()">🔄 重新開始</button>
+                    <button class="settings-btn-uniform btn-secondary" onclick="closeSettings()">▶️ 返回遊戲</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="result-screen" class="overlay hidden">
+            <h1 id="result-title">遊戲結束</h1>
+            <p id="result-p-text">戰績統計</p>
+            <div class="stats-box">
+                <div id="stats-accuracy">正確率: --%</div>
+                <div id="stats-correct">打對字數: 0 字</div>
+                <div id="stats-wrong">打錯字數: 0 次</div>
+                <div id="stats-speed">打字速度: 0 字/秒</div>
+            </div>
+            <button class="btn" id="result-btn" onclick="restartGame()">再試一次</button>
+        </div>
+    </div>
+
+    <script>
+        const stage1And2Quotes = [
+            "Time is money.", "No pain, no gain.", "Love conquers all.",
+            "Knowledge is power.", "Never give up.", "Look before you leap.", "Be kind to all."
+        ];
+        const stage3And4Quotes = [
+            "Practice makes perfect.", "Honesty is the best policy.", "Better late than never.",
+            "Every dog has its day.", "Don't judge a book by its cover.",
+            "Where there is a will, there is a way.", "Actions speak louder than words."
+        ];
+        const stage5Quotes = [
+            "Stay hungry, stay foolish.", "In the middle of difficulty lies opportunity.",
+            "Live as if you were to die tomorrow.", "Believe you can and you're halfway there.",
+            "The only way to do great work is to love what you do."
+        ];
+
+        let usedQuotes = [];
+        let currentStage = 1;
+        const totalStages = 5;
+        let baseMonsterSpeed = 0.35;  
+        let currentMonsterSpeed = 0.35; 
+        
+        let isPlaying = false;
+        let isPaused = false; 
+        let isTransitioning = false; 
+        let currentSentence = "";
+        let typedIndex = 0;
+        let monsterPosition = 80; 
+        let monsterMaxHp = 100;
+        let monsterHp = 100;
+        
+        let totalKeyStrokes = 0;
+        let correctKeyStrokes = 0;
+        let wrongKeyStrokes = 0;    
+        let gameStartTime = 0;      
+        let pausedTimeElapsed = 0; 
+        let pauseStartMoment = 0;
+        let isInstructionFromSettings = false;
+
+        const gameContainer = document.getElementById('game-container');
+        const damageFlash = document.getElementById('damage-flash');
+        const playerEl = document.getElementById('player');
+        const slashEl = document.getElementById('slash-effect');
+        const monsterEl = document.getElementById('monster');
+        const monsterHpContainer = document.getElementById('monster-hp-container');
+        const monsterHpEl = document.getElementById('monster-hp');
+        const bubbleEl = document.getElementById('sentence-bubble');
+        const hiddenInput = document.getElementById('hidden-input');
+        const startScreen = document.getElementById('start-screen');
+        const instructionScreen = document.getElementById('instruction-screen');
+        const instructionActionBtn = document.getElementById('instruction-action-btn');
+        const settingsScreen = document.getElementById('settings-screen');
+        const resultScreen = document.getElementById('result-screen');
+        const resultTitle = document.getElementById('result-title');
+        const resultPText = document.getElementById('result-p-text');
+        const resultBtn = document.getElementById('result-btn');
+        const accuracyDisplay = document.getElementById('accuracy-display');
+        const scoreDisplay = document.getElementById('score-display');
+        const stageClearBanner = document.getElementById('stage-clear-banner');
+        const clearTitle = document.getElementById('clear-title');
+        const nextStageTitle = document.getElementById('next-stage-title');
+        const statsAccuracy = document.getElementById('stats-accuracy');
+        const statsCorrect = document.getElementById('stats-correct');
+        const statsWrong = document.getElementById('stats-wrong');
+        const statsSpeed = document.getElementById('stats-speed');
+
+        let gameLoopInterval;
+
+        function showInstructions(fromSettings = false) {
+            isInstructionFromSettings = fromSettings;
+            if (fromSettings) {
+                settingsScreen.classList.add('hidden');
+                instructionActionBtn.textContent = "↩️ 返回設定介面";
+            } else {
+                startScreen.classList.add('hidden');
+                instructionActionBtn.textContent = "出發拯救王國！";
+            }
+            instructionScreen.classList.remove('hidden');
+        }
+
+        function viewInstructionsFromSettings() { showInstructions(true); }
+
+        function handleInstructionBack() {
+            if (isInstructionFromSettings) {
+                instructionScreen.classList.add('hidden');
+                settingsScreen.classList.remove('hidden');
+            } else {
+                startGame();
+            }
+        }
+
+        function openSettings() {
+            if (!isPlaying || isPaused || isTransitioning) return;
+            isPaused = true;
+            pauseStartMoment = Date.now(); 
+            settingsScreen.classList.remove('hidden');
+        }
+
+        function closeSettings() {
+            settingsScreen.classList.add('hidden');
+            if (pauseStartMoment > 0) pausedTimeElapsed += (Date.now() - pauseStartMoment); 
+            isPaused = false;
+            hiddenInput.focus();
+        }
+
+        function changeFontSize(size) { bubbleEl.style.fontSize = size; }
+
+        function triggerRestart() {
+            const confirmAction = confirm("確定要放棄目前的進度，重回第 1 關重新開始嗎？");
+            if (confirmAction) {
+                settingsScreen.classList.add('hidden');
+                isPaused = false;
+                isTransitioning = false;
+                stageClearBanner.classList.add('hidden');
+                pausedTimeElapsed = 0;
+                currentStage = 1;
+                startGame();
+            }
+        }
+
+        function startGame() {
+            instructionScreen.classList.add('hidden');
+            resultScreen.classList.add('hidden');
+            stageClearBanner.classList.add('hidden');
+            
+            gameContainer.classList.remove('shake-animation');
+            damageFlash.classList.remove('flash-animation');
+
+            isPlaying = true;
+            isPaused = false;
+            isTransitioning = false;
+            pausedTimeElapsed = 0;
+            usedQuotes = []; 
+            totalKeyStrokes = 0;
+            correctKeyStrokes = 0;
+            wrongKeyStrokes = 0;
+            gameStartTime = Date.now(); 
+            accuracyDisplay.textContent = "正確率: 100%";
+            
+            if (gameLoopInterval) clearInterval(gameLoopInterval);
+            initStage();
+            
+            gameContainer.onclick = () => {
+                if (!isPaused && !isTransitioning) hiddenInput.focus();
+            };
+            hiddenInput.focus();
+            
+            gameLoopInterval = setInterval(gameLoop, 1000 / 60);
+        }
+
+        function initStage() {
+            monsterPosition = 80; 
+            monsterEl.classList.remove('monster-bounce-animation', 'monster-fall-animation');
+            monsterEl.style.transform = "none"; 
+            monsterEl.style.width = "260px";
+            monsterEl.style.height = "260px";
+            monsterEl.style.bottom = "130px";
+            
+            monsterEl.style.backgroundImage = "url('怪獸.png')";
+            playerEl.style.backgroundImage = "url('玩家.png')";
+            slashEl.classList.remove('slash-fly-animation');
+
+            updateMonsterDOMPosition();
+
+            if (currentStage === 5) {
+                scoreDisplay.innerHTML = `<span style="color: #ffcc00;">🔥 第 5 關：最終挑戰！</span>`;
+                monsterMaxHp = 180;        
+                baseMonsterSpeed = 0.65;   
+            } else {
+                scoreDisplay.textContent = `關卡: ${currentStage} / ${totalStages}`;
+                monsterMaxHp = 100 + (currentStage - 1) * 20; 
+                baseMonsterSpeed = 0.35 + (currentStage - 1) * 0.08; 
+            }
+            
+            monsterHp = monsterMaxHp;
+            monsterHpEl.style.width = '100%';
+            currentMonsterSpeed = baseMonsterSpeed;
+            nextSentence();
+        }
+
+        function nextSentence() {
+            let pool = (currentStage <= 2) ? stage1And2Quotes : ((currentStage <= 4) ? stage3And4Quotes : stage5Quotes);
+            let availableQuotes = pool.filter(q => !usedQuotes.includes(q));
+            if (availableQuotes.length === 0) {
+                usedQuotes = [];
+                availableQuotes = pool;
+            }
+            currentSentence = availableQuotes[Math.floor(Math.random() * availableQuotes.length)];
+            usedQuotes.push(currentSentence);
+            typedIndex = 0;
+            hiddenInput.value = "";
+            renderSentence();
+        }
+
+        function renderSentence() {
+            let html = "";
+            for (let i = 0; i < currentSentence.length; i++) {
+                if (i < typedIndex) html += `<span class="char-correct">${currentSentence[i]}</span>`;
+                else if (i === typedIndex) html += `<span class="char-current">${currentSentence[i]}</span>`;
+                else html += `<span>${currentSentence[i]}</span>`;
+            }
+            bubbleEl.innerHTML = html;
+        }
+
+        function updateMonsterDOMPosition() {
+            monsterEl.style.right = monsterPosition + 'px';
+            monsterHpContainer.style.right = (monsterPosition + 55) + 'px'; 
+        }
+
+        function triggerAttackCombo() {
+            isTransitioning = true; 
+            monsterHpEl.style.width = '0%'; 
+            
+            playerEl.style.backgroundImage = "url('玩家攻擊.png')";
+            
+            setTimeout(() => {
+                if (!isPlaying) return;
+                slashEl.style.animation = 'none';
+                slashEl.offsetHeight; 
+                slashEl.style.animation = `projectile-fly 0.45s linear forwards`;
+                slashEl.classList.add('slash-fly-animation');
+                
+                setTimeout(() => {
+                    if (!isPlaying) return;
+                    slashEl.classList.remove('slash-fly-animation');
+                    playerEl.style.backgroundImage = "url('玩家.png')"; 
+                    handleMonsterDefeat();
+                }, 450);
+            }, 150);
+        }
+
+        function handleMonsterDefeat() {
+            if (currentStage === 5) {
+                monsterEl.style.width = "320px"; monsterEl.style.height = "320px";
+                monsterEl.style.backgroundImage = "url('怪獸被打敗.png')";
+                monsterEl.classList.add('monster-fall-animation');
+                setTimeout(() => { endGame(true); }, 2500);
+            } else {
+                monsterEl.style.backgroundImage = "url('怪獸被擊退.png')";
+                monsterEl.classList.add('monster-bounce-animation');
+                clearTitle.textContent = `第 ${currentStage} 關 通關成功！`;
+                nextStageTitle.textContent = `下一關：第 ${currentStage + 1} 關`;
+                stageClearBanner.classList.remove('hidden');
+            }
+        }
+
+        function proceedToNextStage() {
+            stageClearBanner.classList.add('hidden');
+            currentStage++;
+            isTransitioning = false; 
+            initStage();
+            hiddenInput.focus();
+        }
+
+        hiddenInput.addEventListener('input', (e) => {
+            if (!isPlaying || isPaused || isTransitioning) return; 
+            const inputValue = hiddenInput.value;
+            if (inputValue.length === 0) return;
+            
+            totalKeyStrokes++;
+            if (inputValue[inputValue.length - 1] === currentSentence[typedIndex]) {
+                correctKeyStrokes++; typedIndex++;
+                monsterPosition -= (currentStage === 5) ? 12 : 15;
+                if (monsterPosition < 80) monsterPosition = 80;
+                updateMonsterDOMPosition();
+                currentMonsterSpeed = baseMonsterSpeed * 0.2;
+
+                if (typedIndex >= currentSentence.length) {
+                    monsterPosition = 80; updateMonsterDOMPosition();
+                    monsterHp -= (currentStage === 5) ? 60 : (monsterMaxHp / 2);
+                    if (monsterHp <= 0) triggerAttackCombo(); 
+                    else { monsterHpEl.style.width = (monsterHp / monsterMaxHp * 100) + '%'; nextSentence(); }
+                } else renderSentence();
+            } else {
+                wrongKeyStrokes++; monsterPosition += 10;
+                
+                // 💥 這裡的上限同步改為 590，防範打錯字時怪獸衝過頭卻沒觸發結局
+                if (monsterPosition >= 590) monsterPosition = 590;
+                
+                updateMonsterDOMPosition();
+                if (currentStage === 5) currentMonsterSpeed = baseMonsterSpeed * 0.8; 
+
+                const currentSpan = bubbleEl.querySelector('.char-current');
+                if (currentSpan) {
+                    currentSpan.classList.add('char-wrong');
+                    setTimeout(() => currentSpan.classList.remove('char-wrong'), 200);
+                }
+            }
+            accuracyDisplay.textContent = `正確率: ${Math.round((correctKeyStrokes / totalKeyStrokes) * 100)}%`;
+            hiddenInput.value = "";
+        });
+
+        function gameLoop() {
+            if (!isPlaying || isPaused || isTransitioning) return; 
+            currentMonsterSpeed = (currentMonsterSpeed < baseMonsterSpeed) ? (currentMonsterSpeed + 0.03) : baseMonsterSpeed;
+            monsterPosition += currentMonsterSpeed;
+            updateMonsterDOMPosition();
+
+            // ⚡【修改判定】因為怪獸有翅膀，判定距離由 700 縮短為 590，達到「翅膀碰到玩家算失敗」
+            if (monsterPosition >= 590) { 
+                endGame(false); 
+            }
+        }
+
+        function endGame(isWin) {
+            isPlaying = false;
+            isTransitioning = false;
+            clearInterval(gameLoopInterval);
+
+            if (!isWin) {
+                // 1. 圖片替換，修正為「怪獸攻擊.png」
+                playerEl.style.backgroundImage = "url('玩家失敗.png')";
+                monsterEl.style.backgroundImage = "url('怪獸攻擊.png')";
+                
+                // 2. 特效疊加
+                gameContainer.classList.add('shake-animation');
+                damageFlash.classList.add('flash-animation');
+            }
+
+            setTimeout(() => {
+                resultScreen.classList.remove('hidden');
+                const totalSeconds = (Date.now() - gameStartTime - pausedTimeElapsed) / 1000;
+                const wps = totalSeconds > 0 ? ((correctKeyStrokes / 5) / totalSeconds).toFixed(1) : 0;
+                const finalAcc = totalKeyStrokes > 0 ? Math.round((correctKeyStrokes / totalKeyStrokes) * 100) : 100;
+
+                statsAccuracy.innerHTML = `🎯 最終正確率: <b>${finalAcc}%</b>`;
+                statsCorrect.innerHTML = `🟢 打對的字數: <b>${correctKeyStrokes}</b> 個字元`;
+                statsWrong.innerHTML = `🔴 打錯的字數: <b>${wrongKeyStrokes}</b> 次`;
+                statsSpeed.innerHTML = `⚡ 平均打字速度: <b>${wps}</b> 字(Word)/秒`;
+
+                if (isWin) {
+                    resultTitle.innerHTML = "🎉 恭喜通關！破關成功！";
+                    resultTitle.style.color = "#00ffcc";
+                    resultPText.innerHTML = "太棒了！你展現了高超的英打實力，成功拯救了王國！";
+                    resultBtn.innerHTML = "重新大冒險";
+                    currentStage = 1; 
+                } else {
+                    resultTitle.innerHTML = `💀 第 ${currentStage} 關 挑戰失敗！`;
+                    resultTitle.style.color = "#ff3333";
+                    resultPText.innerHTML = `別灰心！直接從 <b>第 ${currentStage} 關</b> 重新挑戰，你一定做得到的！`;
+                    resultBtn.innerHTML = `重來第 ${currentStage} 關`;
+                }
+            }, isWin ? 0 : 600); 
+        }
+
+        function restartGame() {
+            gameContainer.classList.remove('shake-animation');
+            damageFlash.classList.remove('flash-animation');
+
+            resultScreen.classList.add('hidden');
+            stageClearBanner.classList.add('hidden');
+            isPlaying = true; isPaused = false; isTransitioning = false; pausedTimeElapsed = 0;
+            
+            if (currentStage === 1) {
+                totalKeyStrokes = 0; correctKeyStrokes = 0; wrongKeyStrokes = 0;
+                gameStartTime = Date.now(); usedQuotes = [];
+            } else {
+                gameStartTime = Date.now();
+            }
+            
+            accuracyDisplay.textContent = "正確率: 100%";
+            initStage();
+            hiddenInput.focus();
+            gameLoopInterval = setInterval(gameLoop, 1000 / 60);
+        }
+    </script>
+</body>
+</html>
